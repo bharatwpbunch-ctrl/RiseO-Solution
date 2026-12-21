@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+class EnsureUserIsAdmin
+{
+    /**
+     * Handle an incoming request.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! Auth::check()) {
+            return redirect()->guest(route('admin.login'))
+                ->with('warning', 'Please sign in to access the RiseO administration portal.');
+        }
+
+        $user = Auth::user();
+
+        if (! $user->isActive()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('admin.login')
+                ->withErrors(['email' => 'Your administrative account has been deactivated. Please contact support.']);
+        }
+
+        // Must hold at least one administrative role
+        if (! $user->hasRole(['super-admin', 'admin', 'editor'])) {
+            abort(403, 'Unauthorized. Administrative credentials required.');
+        }
+
+        return $next($request);
+    }
+}
+
